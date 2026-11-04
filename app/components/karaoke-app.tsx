@@ -28,6 +28,7 @@ export default function KaraokeApp({ mode, sessionId: routeSessionId }: Props) {
   const [joined, setJoined] = useState(false);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<Song[]>([]);
+  const [searchedQuery, setSearchedQuery] = useState('');
   const [searchError, setSearchError] = useState('');
   const [cachedResults, setCachedResults] = useState(false);
   const [busyId, setBusyId] = useState('');
@@ -40,6 +41,7 @@ export default function KaraokeApp({ mode, sessionId: routeSessionId }: Props) {
   const currentVideoRef = useRef('');
   const playedVideoRef = useRef(false); // true once we confirm the player is actually playing
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const searchRequestRef = useRef(0);
 
   // Check server configuration status on mount
   useEffect(() => {
@@ -277,31 +279,49 @@ export default function KaraokeApp({ mode, sessionId: routeSessionId }: Props) {
     };
   }, [mode, hostToken]);
 
-  useEffect(() => {
-    if (!joined || query.trim().length < 2) {
+  async function searchSongs(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const searchTerm = query.trim();
+    if (searchTerm.length < 2) {
       setResults([]);
-      setSearchError('');
+      setSearchError('Enter at least 2 characters to search.');
       return;
     }
-    const timer = window.setTimeout(async () => {
-      setLoading(true);
-      try {
-        const res = await fetch('/api/search', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ sessionId: snapshot?.sessionId || routeSessionId || '', query }),
-        });
-        const data: SearchReply = await res.json();
+
+    const requestId = ++searchRequestRef.current;
+    setLoading(true);
+    setResults([]);
+    setCachedResults(false);
+    setSearchError('');
+    setSearchedQuery(searchTerm);
+    try {
+      const res = await fetch('/api/search', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sessionId: snapshot?.sessionId || routeSessionId || '', query: searchTerm }),
+      });
+      const data: SearchReply = await res.json();
+      if (requestId === searchRequestRef.current) {
         setResults(data.results || []);
         setCachedResults(Boolean(data.cached));
         setSearchError(data.error || '');
-      } catch {
-        setSearchError('Search failed.');
       }
-      setLoading(false);
-    }, 450);
-    return () => window.clearTimeout(timer);
-  }, [joined, query, snapshot?.sessionId, routeSessionId]);
+    } catch {
+      if (requestId === searchRequestRef.current) setSearchError('Search failed.');
+    } finally {
+      if (requestId === searchRequestRef.current) setLoading(false);
+    }
+  }
+
+  function updateSearchQuery(value: string) {
+    searchRequestRef.current += 1;
+    setQuery(value);
+    setResults([]);
+    setCachedResults(false);
+    setSearchError('');
+    setSearchedQuery('');
+    setLoading(false);
+  }
 
   async function apiCall(path: string, body: any) {
     const res = await fetch(path, {
@@ -460,11 +480,13 @@ export default function KaraokeApp({ mode, sessionId: routeSessionId }: Props) {
         </section>
         <section className="search-section">
           <div className="section-heading"><div><span className="eyebrow">PICK YOUR NEXT SONG</span><h2>Search YouTube</h2></div><span className="search-count">{queue.length} in line</span></div>
-          <label className="search-box"><Search size={18} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Song title or artist" aria-label="Search song title or artist" /><span>↵</span></label>
+          <form className="search-form" onSubmit={searchSongs}>
+            <label className="search-box"><Search size={18} /><input value={query} onChange={(event) => updateSearchQuery(event.target.value)} placeholder="Song title or artist" aria-label="Search song title or artist" minLength={2} maxLength={100} required /><button className="search-submit" type="submit" disabled={loading} aria-label="Search songs"><span>↵</span></button></label>
+          </form>
           {loading && <div className="inline-state"><LoaderCircle size={17} className="spin" /> Searching videos…</div>}
           {searchError && <div className="inline-error">{searchError}</div>}
           {cachedResults && results.length > 0 && <div className="cache-label">Saved results</div>}
-          {!loading && query.trim().length >= 2 && results.length === 0 && !searchError && <div className="inline-state">No matches yet. Try a shorter search.</div>}
+          {!loading && searchedQuery === query.trim() && searchedQuery.length >= 2 && results.length === 0 && !searchError && <div className="inline-state">No matches yet. Try a shorter search.</div>}
           <div className="result-list">{results.map((song) => <article className="result-row" key={song.videoId}>
             {song.thumbnail ? <img src={song.thumbnail} alt="" /> : <div className="thumb-fallback"><Disc3 size={20} /></div>}
             <div className="result-copy"><strong>{song.title}</strong><span>{song.channel}</span></div>
@@ -505,11 +527,13 @@ export default function KaraokeApp({ mode, sessionId: routeSessionId }: Props) {
         <aside className="right-column">
           <section className="search-section">
             <div className="section-heading"><div><span className="eyebrow">ADD A SONG</span><h2>Search YouTube</h2></div><span className="search-count">{queue.length} in line</span></div>
-            <label className="search-box"><Search size={18} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Song title or artist" aria-label="Search song title or artist" /><span>↵</span></label>
+            <form className="search-form" onSubmit={searchSongs}>
+              <label className="search-box"><Search size={18} /><input value={query} onChange={(event) => updateSearchQuery(event.target.value)} placeholder="Song title or artist" aria-label="Search song title or artist" minLength={2} maxLength={100} required /><button className="search-submit" type="submit" disabled={loading} aria-label="Search songs"><span>↵</span></button></label>
+            </form>
             {loading && <div className="inline-state"><LoaderCircle size={17} className="spin" /> Searching videos…</div>}
             {searchError && <div className="inline-error">{searchError}</div>}
             {cachedResults && results.length > 0 && <div className="cache-label">Saved results</div>}
-            {!loading && query.trim().length >= 2 && results.length === 0 && !searchError && <div className="inline-state">No matches yet. Try a shorter search.</div>}
+            {!loading && searchedQuery === query.trim() && searchedQuery.length >= 2 && results.length === 0 && !searchError && <div className="inline-state">No matches yet. Try a shorter search.</div>}
             <div className="result-list">{results.map((song) => <article className="result-row" key={song.videoId}>
               {song.thumbnail ? <img src={song.thumbnail} alt="" /> : <div className="thumb-fallback"><Disc3 size={20} /></div>}
               <div className="result-copy"><strong>{song.title}</strong><span>{song.channel}</span></div>

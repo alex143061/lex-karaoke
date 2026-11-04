@@ -68,16 +68,6 @@ export async function POST(request: Request) {
     }, { status: 200 });
   }
 
-  const localLimit = Number(process.env.YOUTUBE_DAILY_SEARCH_LIMIT || 100);
-  const quotaResult = await supabase.rpc('consume_search_quota', { p_limit: localLimit });
-  if (quotaResult.error || quotaResult.data === false) {
-    return NextResponse.json({
-      results: cachedResults || [],
-      cached: Boolean(cachedResults),
-      error: 'YouTube search quota is exhausted. Cached results are shown when available.',
-    }, { status: 200 });
-  }
-
   try {
     const url = new URL('https://www.googleapis.com/youtube/v3/search');
     url.search = new URLSearchParams({
@@ -90,10 +80,18 @@ export async function POST(request: Request) {
     }).toString();
     const response = await fetch(url.toString());
     if (!response.ok) {
+      const errorData = await response.json().catch(() => null) as {
+        error?: { errors?: { reason?: string }[] };
+      } | null;
+      const quotaExhausted = errorData?.error?.errors?.some(({ reason }) =>
+        reason === 'quotaExceeded' || reason === 'dailyLimitExceeded',
+      );
       return NextResponse.json({
         results: cachedResults || [],
         cached: Boolean(cachedResults),
-        error: `YouTube search failed (${response.status}). Cached results are shown when available.`,
+        error: quotaExhausted
+          ? "YouTube's API quota is exhausted. Cached results are shown when available; try again after Google's quota resets."
+          : `YouTube search failed (${response.status}). Cached results are shown when available.`,
       }, { status: 200 });
     }
     const bodyData = await response.json() as { items?: { id?: { videoId?: string }; snippet?: { title?: string; channelTitle?: string; thumbnails?: Record<string, { url?: string }> } }[] };

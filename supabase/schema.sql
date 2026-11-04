@@ -32,20 +32,13 @@ create table if not exists public.search_cache (
   cached_at timestamptz not null default now()
 );
 
-create table if not exists public.search_usage (
-  usage_date date primary key default current_date,
-  calls integer not null default 0 check (calls >= 0)
-);
-
 alter table public.karaoke_sessions enable row level security;
 alter table public.queue_items enable row level security;
 alter table public.search_cache enable row level security;
-alter table public.search_usage enable row level security;
 
 grant all on table public.karaoke_sessions to service_role;
 grant all on table public.queue_items to service_role;
 grant all on table public.search_cache to service_role;
-grant all on table public.search_usage to service_role;
 
 create or replace function public.add_queue_song(
   p_session_id text,
@@ -121,25 +114,7 @@ begin
 end;
 $$;
 
-create or replace function public.consume_search_quota(p_limit integer)
-returns boolean
-language plpgsql
-set search_path = public
-as $$
-declare
-  current_calls integer;
-begin
-  insert into search_usage (usage_date, calls) values (current_date, 1)
-  on conflict (usage_date) do update set calls = search_usage.calls + 1
-    where p_limit <= 0 or search_usage.calls < p_limit
-  returning calls into current_calls;
-  return current_calls is not null;
-end;
-$$;
-
 revoke all on function public.add_queue_song(text,text,text,text,text,text,text,integer,integer) from public, anon, authenticated;
 revoke all on function public.advance_queue(text) from public, anon, authenticated;
-revoke all on function public.consume_search_quota(integer) from public, anon, authenticated;
 grant execute on function public.add_queue_song(text,text,text,text,text,text,text,integer,integer) to service_role;
 grant execute on function public.advance_queue(text) to service_role;
-grant execute on function public.consume_search_quota(integer) to service_role;

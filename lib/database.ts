@@ -145,13 +145,6 @@ export async function saveCachedSearch(query: string, results: Song[]) {
   if (error) throw new Error(`Supabase could not save search results: ${error.message}`);
 }
 
-export async function consumeSearchQuota(limit: number) {
-  requireSupabase();
-  const { data, error } = await supabase.rpc('consume_search_quota', { p_limit: limit });
-  if (error) throw new Error(`Supabase could not check the local search limit: ${error.message}`);
-  return Boolean(data);
-}
-
 export async function clearQueue(sessionId: string) {
   requireSupabase();
   const { error } = await supabase.from('queue_items').delete().eq('session_id', sessionId).eq('state', 'queued');
