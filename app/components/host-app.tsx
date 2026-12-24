@@ -55,7 +55,7 @@ export default function HostApp() {
     if (message) showToast(message);
   }, [showToast]);
 
-  const { snapshot, refresh, online } = useSnapshot(sessionId || undefined, () => endRoom('This session was closed.'));
+  const { snapshot, refresh, online } = useSnapshot(sessionId || undefined, () => endRoom('This session was closed.'), { interval: 2000, background: true });
   const current = snapshot?.current ?? null;
   const queue = snapshot?.queue ?? [];
   const upNext = queue[0] ?? null;
@@ -269,6 +269,39 @@ export default function HostApp() {
     } else if (command === 'play') { playRef.current(); showToast('Play pressed on a phone.'); }
   }, [commandAt, command, roomOpen, reportPlayback, showToast]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Keyboard shortcuts for TV use: Space/K play-pause, N next song, F fullscreen.
+  const playerStateRef = useRef(playerState);
+  playerStateRef.current = playerState;
+  useEffect(() => {
+    if (!roomOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
+      const target = event.target as HTMLElement | null;
+      if (target && (/^(INPUT|TEXTAREA|SELECT|BUTTON|A|SUMMARY)$/.test(target.tagName) || target.isContentEditable)) return;
+      const key = event.key.toLowerCase();
+      if (key === ' ' || key === 'k') {
+        event.preventDefault();
+        const state = playerStateRef.current;
+        if (state === 'playing' || state === 'buffering') playerRef.current?.pauseVideo();
+        else playRef.current();
+      } else if (key === 'n') {
+        skipRef.current();
+      } else if (key === 'f') {
+        if (document.fullscreenElement) document.exitFullscreen();
+        else frameRef.current?.requestFullscreen?.();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [roomOpen]);
+
+  // Show what's on stage in the browser tab.
+  useEffect(() => {
+    const base = 'lex-karaoke | Local Karaoke';
+    document.title = current ? `${playerState === 'playing' ? '▶' : '❚❚'} ${decodeEntities(current.title)} · lex-karaoke` : base;
+    return () => { document.title = base; };
+  }, [current?.title, playerState]); // eslint-disable-line react-hooks/exhaustive-deps
+
   async function createRoom(event: React.FormEvent) {
     event.preventDefault();
     if (!hostPin) { setPinError('Please enter the host PIN.'); return; }
@@ -408,7 +441,7 @@ export default function HostApp() {
       <section className="player-column">
         <div className="player-frame" ref={frameRef}>
           <div ref={playerNodeRef} className="youtube-player" />
-          {current && <div className="stage-overlay">
+          {current && isPlaying && !playerError && <div className="stage-overlay">
             <div className="singer-tag"><Mic2 size={14} /> {current.guestName}</div>
             {upNext && <div className="next-tag"><span>UP NEXT</span><strong>{decodeEntities(upNext.title)}</strong><em>{upNext.guestName}</em></div>}
           </div>}
@@ -443,10 +476,10 @@ export default function HostApp() {
           </div>
           <div className="player-controls">
             {isPlaying
-              ? <button className="control-button primary-control" title="Pause" aria-label="Pause" onClick={() => playerRef.current?.pauseVideo()}><Pause size={18} fill="currentColor" /></button>
-              : <button className="control-button primary-control" title={current ? 'Play' : 'Start next song'} aria-label="Play" onClick={play} disabled={!current && !queue.length}><Play size={18} fill="currentColor" /></button>}
-            <button className="control-button" title="Next song" aria-label="Next song" onClick={() => skip()} disabled={!current && !queue.length}><SkipForward size={18} /></button>
-            <button className="control-button" title="Fullscreen (TV mode)" aria-label="Fullscreen" onClick={toggleFullscreen}><Maximize2 size={17} /></button>
+              ? <button className="control-button primary-control" title="Pause (Space)" aria-label="Pause" onClick={() => playerRef.current?.pauseVideo()}><Pause size={18} fill="currentColor" /></button>
+              : <button className="control-button primary-control" title={current ? 'Play (Space)' : 'Start next song (Space)'} aria-label="Play" onClick={play} disabled={!current && !queue.length}><Play size={18} fill="currentColor" /></button>}
+            <button className="control-button" title="Next song (N)" aria-label="Next song" onClick={() => skip()} disabled={!current && !queue.length}><SkipForward size={18} /></button>
+            <button className="control-button" title="Fullscreen TV mode (F)" aria-label="Fullscreen" onClick={toggleFullscreen}><Maximize2 size={17} /></button>
           </div>
         </div>
 
@@ -504,7 +537,7 @@ export default function HostApp() {
           </li>)}</ol> : !current && <div className="queue-empty"><ListMusic size={22} /><span>The queue is clear</span><small>Requests from phones appear here instantly.</small></div>}
         </section>
 
-        <details className="troubleshoot-panel">
+        {isLocalAddress(joinUrl) && <details className="troubleshoot-panel">
           <summary>Phones can’t connect? <ChevronDown size={14} /></summary>
           <ul className="troubleshoot-list">
             <li>Connect the phone to the <strong>same Wi-Fi</strong> as this computer (turn off mobile data).</li>
@@ -512,7 +545,7 @@ export default function HostApp() {
             <li>Allow <strong>Node.js</strong> through Windows Firewall on <strong>Private networks</strong>.</li>
             <li>If the address is wrong, set <code>LAN_HOST</code> in <code>.env</code> to this PC’s IPv4 (e.g. <code>192.168.1.51</code>) and restart.</li>
           </ul>
-        </details>
+        </details>}
       </aside>
     </div>
 
@@ -528,4 +561,12 @@ export default function HostApp() {
 
     {toast.message && <div className="toast" role="status">{toast.message}<button onClick={toast.clear} aria-label="Dismiss"><X size={15} /></button></div>}
   </main>;
+}
+
+/** True for localhost, private LAN IPs and .local names, where the firewall/Wi-Fi tips apply. */
+function isLocalAddress(url: string) {
+  try {
+    const host = new URL(url).hostname;
+    return /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host) || host.endsWith('.local');
+  } catch { return false; }
 }

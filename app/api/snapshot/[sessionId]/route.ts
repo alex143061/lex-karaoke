@@ -31,14 +31,17 @@ export async function GET(request: Request, { params }: { params: Promise<{ sess
   if (!sessionResult.session) {
     return NextResponse.json({ error: 'Session not found.' }, { status: 404 });
   }
+  // Guest IDs are what prove ownership of a song, so never send them out. A phone sends its own ID
+  // in a header and gets back "mine: true" on its songs instead.
+  const viewer = (request.headers.get('x-guest-id') || '').slice(0, 64);
   const rows = (queueResult.data || []).map((row) => ({
     id: row.id,
     videoId: row.video_id,
     title: row.title,
     channel: row.channel,
     thumbnail: row.thumbnail,
-    guestId: row.guest_id,
     guestName: row.guest_name,
+    mine: Boolean(viewer) && row.guest_id === viewer,
     state: row.state,
   }));
   return NextResponse.json({

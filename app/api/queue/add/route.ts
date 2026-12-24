@@ -85,7 +85,8 @@ export async function POST(request: Request) {
       p_thumbnail: /^https:\/\/(i\.ytimg\.com|img\.youtube\.com)\//.test(song.thumbnail) ? song.thumbnail : '',
       p_guest_id: effectiveGuestId,
       p_guest_name: text(effectiveGuestName, 100),
-      p_guest_limit: Number(process.env.MAX_PENDING_PER_GUEST || 5),
+      // The per-guest limit keeps one phone from flooding the queue; it shouldn't cap the host.
+      p_guest_limit: isHost ? Number(process.env.MAX_QUEUE_SIZE || 200) : Number(process.env.MAX_PENDING_PER_GUEST || 5),
       p_queue_limit: Number(process.env.MAX_QUEUE_SIZE || 200),
     });
     if (error) {

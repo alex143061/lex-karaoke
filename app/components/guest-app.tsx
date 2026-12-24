@@ -16,7 +16,7 @@ export default function GuestApp({ sessionId }: { sessionId: string }) {
   const [joinError, setJoinError] = useState('');
   const [tab, setTab] = useState<Tab>('search');
   const toast = useToast();
-  const { snapshot, refresh, online } = useSnapshot(sessionId, () => setStage('ended'));
+  const { snapshot, refresh, online } = useSnapshot(sessionId, () => setStage('ended'), { guestId });
 
   // Restore an earlier join on this phone so a refresh or re-scan doesn't ask for the name again.
   useEffect(() => {
@@ -30,9 +30,9 @@ export default function GuestApp({ sessionId }: { sessionId: string }) {
   const current = snapshot?.current ?? null;
   const queue = snapshot?.queue ?? [];
   const upNext = queue[0] ?? null;
-  const mine = useMemo(() => queue.map((item, index) => ({ item, position: index + 1 })).filter(({ item }) => item.guestId === guestId), [queue, guestId]);
+  const mine = useMemo(() => queue.map((item, index) => ({ item, position: index + 1 })).filter(({ item }) => item.mine), [queue]);
   const queuedIds = useMemo(() => new Set([...(current ? [current.videoId] : []), ...queue.map((q) => q.videoId)]), [current, queue]);
-  const onStage = Boolean(current && current.guestId === guestId);
+  const onStage = Boolean(current?.mine);
   const nextMine = mine[0];
   const status: 'stage' | 'next' | 'waiting' | 'none' = onStage ? 'stage' : nextMine?.position === 1 ? 'next' : nextMine ? 'waiting' : 'none';
 
@@ -48,11 +48,12 @@ export default function GuestApp({ sessionId }: { sessionId: string }) {
     const name = nickname.trim();
     if (!name) { setJoinError('Please enter your name.'); return; }
     setJoining(true); setJoinError('');
-    const data = await apiCall<{ guestId?: string }>('/api/session/join', { sessionId, guestName: name });
+    const data = await apiCall<{ guestId?: string; guestName?: string }>('/api/session/join', { sessionId, guestName: name });
     setJoining(false);
-    if (data.error || !data.guestId) { setJoinError(data.error || 'Could not join this room.'); return; }
-    localStorage.setItem(storageKey(sessionId), JSON.stringify({ id: data.guestId, nickname: name }));
-    setGuestId(data.guestId); setNickname(name); setStage('joined'); setTab('search');
+    if (data.error || !data.guestId) { setJoinError(data.status === 404 ? 'This room has ended. Scan the QR code on the host screen again.' : data.error || 'Could not join this room.'); return; }
+    const finalName = data.guestName || name;
+    localStorage.setItem(storageKey(sessionId), JSON.stringify({ id: data.guestId, nickname: finalName }));
+    setGuestId(data.guestId); setNickname(finalName); setStage('joined'); setTab('search');
   }
 
   function leave() {
@@ -81,7 +82,7 @@ export default function GuestApp({ sessionId }: { sessionId: string }) {
   const controlsLocked = snapshot?.controls?.guestControls === false;
 
   async function control(action: 'play' | 'pause' | 'stop' | 'next') {
-    if (action === 'next' && current && current.guestId !== guestId && !window.confirm(`Skip ${current.guestName}’s song?`)) return;
+    if (action === 'next' && current && !current.mine && !window.confirm(`Skip ${current.guestName}’s song?`)) return;
     setBusyControl(action);
     const reply = await apiCall('/api/remote', { sessionId, guestId, action, currentId: current?.id ?? null });
     setBusyControl('');
@@ -99,7 +100,7 @@ export default function GuestApp({ sessionId }: { sessionId: string }) {
   }
 
   const header = <header className="guest-header">
-    <a className="brand" href="#top"><BrandMark /><span>lex-karaoke</span></a>
+    <a className="brand" href={`/join/${sessionId}`}><BrandMark /><span>lex-karaoke</span></a>
     <span className={`connection ${online && snapshot ? 'is-online' : ''}`}><span />{online ? (snapshot ? 'Live' : 'Connecting') : 'Reconnecting'}</span>
   </header>;
 
@@ -139,7 +140,7 @@ export default function GuestApp({ sessionId }: { sessionId: string }) {
     <section className={`turn-banner turn-${status}`} aria-live="polite">
       {status === 'stage' && <><Mic2 size={22} /><div><strong>You’re on stage!</strong><span>Grab the mic, {nickname}.</span></div></>}
       {status === 'next' && <><Sparkles size={22} /><div><strong>You’re up next!</strong><span>Get ready: “{decodeEntities(nextMine!.item.title)}”</span></div></>}
-      {status === 'waiting' && <><Clock3 size={22} /><div><strong>{nextMine!.position} songs until your turn</strong><span>Your next pick: “{decodeEntities(nextMine!.item.title)}”</span></div></>}
+      {status === 'waiting' && <><Clock3 size={22} /><div><strong>{nextMine!.position - 1} song{nextMine!.position === 2 ? '' : 's'} ahead of you</strong><span>Your next pick: “{decodeEntities(nextMine!.item.title)}”</span></div></>}
       {status === 'none' && <><User size={22} /><div><strong>Hi {nickname}!</strong><span>You have no songs in line. Search below to add one.</span></div></>}
     </section>
 
@@ -149,7 +150,7 @@ export default function GuestApp({ sessionId }: { sessionId: string }) {
         <div className="eyebrow">{isPlaying ? <><PlayingBars /> NOW PLAYING</> : current ? <>PAUSED</> : <>ON STAGE</>}</div>
         {current ? <div className="now-main">
           <Thumb src={current.thumbnail} className="now-thumb" />
-          <div className="now-copy"><strong>{decodeEntities(current.title)}</strong><span><Mic2 size={12} /> {current.guestId === guestId ? 'You' : current.guestName}</span></div>
+          <div className="now-copy"><strong>{decodeEntities(current.title)}</strong><span><Mic2 size={12} /> {current.mine ? 'You' : current.guestName}</span></div>
         </div> : <div className="now-empty"><Disc3 size={22} /><span>{queue.length ? 'Songs are waiting. Tap Start to begin.' : 'Nothing playing yet. Add a song to start the night.'}</span></div>}
 
         <div className={`remote-controls ${controlsLocked ? 'is-locked' : ''}`} role="group" aria-label="Playback controls">
@@ -167,7 +168,7 @@ export default function GuestApp({ sessionId }: { sessionId: string }) {
 
         <div className="next-strip">
           <span className="next-label">UP NEXT</span>
-          {upNext ? <><Thumb src={upNext.thumbnail} className="next-thumb" /><div className="next-copy"><strong>{decodeEntities(upNext.title)}</strong><span>{upNext.guestId === guestId ? 'You' : upNext.guestName}</span></div></> : <span className="next-empty">Open slot. Grab it!</span>}
+          {upNext ? <><Thumb src={upNext.thumbnail} className="next-thumb" /><div className="next-copy"><strong>{decodeEntities(upNext.title)}</strong><span>{upNext.mine ? 'You' : upNext.guestName}</span></div></> : <span className="next-empty">Open slot. Grab it!</span>}
         </div>
       </div>
     </section>
@@ -180,7 +181,7 @@ export default function GuestApp({ sessionId }: { sessionId: string }) {
 
       {tab === 'queue' && <section className="guest-section">
         <div className="section-heading"><div><span className="eyebrow">THE LINEUP</span><h2>Coming up</h2></div><span className="search-count">{queue.length} songs</span></div>
-        {queue.length ? <ol className="lineup">{queue.map((item, index) => <LineupRow key={item.id} item={item} position={index + 1} own={item.guestId === guestId} onRemove={() => removeSong(item)} />)}</ol>
+        {queue.length ? <ol className="lineup">{queue.map((item, index) => <LineupRow key={item.id} item={item} position={index + 1} own={Boolean(item.mine)} onRemove={() => removeSong(item)} />)}</ol>
           : <EmptyState icon={<ListMusic size={22} />} title="The lineup is empty" text="Be the first. Add a song from Search." action={() => setTab('search')} />}
       </section>}
 

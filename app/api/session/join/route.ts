@@ -21,9 +21,10 @@ export async function POST(request: Request) {
   requireSupabase();
   const body = await request.json();
   const sessionId = body.sessionId;
-  const nickname = body.guestName || body.nickname;
-  if (!sessionId || !nickname || nickname.trim().length < 1) {
-    return NextResponse.json({ error: 'Session ID and nickname are required.' }, { status: 400 });
+  const rawName = body.guestName ?? body.nickname;
+  const nickname = typeof rawName === 'string' ? rawName.replace(/\s+/g, ' ').trim().slice(0, 24) : '';
+  if (!sessionId || typeof sessionId !== 'string' || !nickname) {
+    return NextResponse.json({ error: 'Please enter your name.' }, { status: 400 });
   }
   const { data, error } = await supabase.from('karaoke_sessions')
     .select('id')

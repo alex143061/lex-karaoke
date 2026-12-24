@@ -41,8 +41,16 @@ export async function POST(request: Request) {
     const suffix = ' karaoke';
     query = (query.slice(0, 100 - suffix.length) + suffix).trim();
   }
-  if (!sessionId || !query || query.length < 2) {
+  if (!sessionId || typeof sessionId !== 'string' || !query || query.length < 2) {
     return NextResponse.json({ error: 'Session ID and search query are required.' }, { status: 400 });
+  }
+  // Only searches from an open room may spend the YouTube API quota.
+  const room = await supabase.from('karaoke_sessions').select('id').eq('id', sessionId).is('closed_at', null).maybeSingle();
+  if (room.error) {
+    return NextResponse.json({ error: 'Session lookup failed.' }, { status: 500 });
+  }
+  if (!room.data) {
+    return NextResponse.json({ error: 'This room has ended.' }, { status: 404 });
   }
 
   const apiKey = process.env.YOUTUBE_API_KEY;

@@ -4,7 +4,8 @@ import { Check, Disc3, LoaderCircle, Plus, Search, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 export type Song = { videoId: string; title: string; channel: string; thumbnail: string };
-export type QueueItem = Song & { id: string; guestId: string; guestName: string; state: 'queued' | 'playing' };
+/** `mine` is true when the song was requested by the phone asking for the snapshot. */
+export type QueueItem = Song & { id: string; guestName: string; mine?: boolean; state: 'queued' | 'playing' };
 export type Controls = { supported: boolean; guestControls: boolean; command: 'play' | 'pause' | 'stop' | null; commandAt: string | null };
 export type Snapshot = { sessionId: string; playbackState: string; controls?: Controls; current: QueueItem | null; queue: QueueItem[] };
 type SearchReply = { results?: Song[]; cached?: boolean; error?: string };
@@ -50,8 +51,11 @@ export function useToast(duration = 3200) {
 /**
  * Polls the session snapshot. Refreshes immediately when the tab becomes visible again
  * (phones suspend timers when the screen locks). Calls onGone once if the session is closed.
+ * `guestId` marks this phone's own songs; `background` keeps polling while the tab is hidden
+ * (the host screen must keep reacting to phones even when it isn't the visible tab).
  */
-export function useSnapshot(sessionId: string | undefined, onGone: () => void, interval = 2500) {
+export function useSnapshot(sessionId: string | undefined, onGone: () => void, options: { interval?: number; guestId?: string; background?: boolean } = {}) {
+  const { interval = 2500, guestId = '', background = false } = options;
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [online, setOnline] = useState(true);
   const goneRef = useRef(onGone);
@@ -60,7 +64,7 @@ export function useSnapshot(sessionId: string | undefined, onGone: () => void, i
   const refresh = useCallback(async () => {
     if (!sessionId) return;
     try {
-      const res = await fetch(`/api/snapshot/${sessionId}`, { cache: 'no-store' });
+      const res = await fetch(`/api/snapshot/${sessionId}`, { cache: 'no-store', headers: guestId ? { 'x-guest-id': guestId } : undefined });
       if (res.status === 404) { setSnapshot(null); goneRef.current(); return; }
       if (!res.ok) throw new Error();
       setSnapshot(await res.json());
@@ -68,16 +72,16 @@ export function useSnapshot(sessionId: string | undefined, onGone: () => void, i
     } catch {
       setOnline(false);
     }
-  }, [sessionId]);
+  }, [sessionId, guestId]);
 
   useEffect(() => {
     if (!sessionId) { setSnapshot(null); return; }
     refresh();
-    const id = setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, interval);
+    const id = setInterval(() => { if (background || document.visibilityState === 'visible') refresh(); }, interval);
     const onVisible = () => { if (document.visibilityState === 'visible') refresh(); };
     document.addEventListener('visibilitychange', onVisible);
     return () => { clearInterval(id); document.removeEventListener('visibilitychange', onVisible); };
-  }, [sessionId, interval, refresh]);
+  }, [sessionId, interval, background, refresh]);
 
   return { snapshot, setSnapshot, refresh, online };
 }

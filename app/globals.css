@@ -419,3 +419,10 @@ ol, ul { margin: 0; padding: 0; list-style: none; }
 .browser-banner strong { font-size: 15px; }
 .browser-banner span { color: #e3c8c0; font-size: 13px; line-height: 1.45; }
 .browser-banner-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* Disabled buttons: solid muted colours instead of see-through (the page background showed through). */
+.button-lime:disabled, .remote-button.is-primary:disabled { opacity: 1; border-color: transparent; color: #6f7d63; background: #26311f; }
+.button-outline:disabled, .remote-button:disabled { opacity: 1; color: #5d6d66; border-color: rgba(255,255,255,.06); background: rgba(13,21,21,.7); }
+/* Keep the stage overlays clear of YouTube's own title bar (top) and control bar (bottom). */
+.stage-overlay { padding: 58px 14px 14px; }
+.next-tag { margin-bottom: 56px; }
