@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createHash } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
-import { missingColumn, setMemoryControls } from '../../../../lib/phone-controls';
+import { saveControls } from '../../../../lib/phone-controls';
 
 const supabaseUrl = process.env.SUPABASE_URL;
 const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -27,8 +27,7 @@ export async function POST(request: Request) {
   if (!data || data.host_token_hash !== createHash('sha256').update(token).digest('hex')) {
     return NextResponse.json({ error: 'Host permission is required.' }, { status: 403 });
   }
-  const { error } = await supabase.from('karaoke_sessions').update({ guest_controls: body.guestControls }).eq('id', sessionId);
-  if (missingColumn(error)) { setMemoryControls(sessionId, { guestControls: body.guestControls }); return NextResponse.json({ ok: true }); }
+  const error = await saveControls(supabase, sessionId, { guestControls: body.guestControls });
   if (error) return NextResponse.json({ error: 'Could not save the setting.' }, { status: 500 });
   return NextResponse.json({ ok: true });
 }

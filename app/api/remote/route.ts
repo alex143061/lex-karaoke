@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
-import { loadOpenSession, missingColumn, setMemoryControls } from '../../../lib/phone-controls';
+import { loadOpenSession, saveControls } from '../../../lib/phone-controls';
 
 /**
  * Playback controls for guests' phones. The YouTube player lives in the host's browser,
@@ -54,15 +54,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true });
   }
 
-  const commandAt = new Date().toISOString();
-  if (session.inMemory) {
-    setMemoryControls(sessionId, { command: action, commandAt });
-    return NextResponse.json({ ok: true });
-  }
-  const { error: updateError } = await supabase.from('karaoke_sessions')
-    .update({ remote_command: action, remote_command_at: commandAt })
-    .eq('id', sessionId);
-  if (missingColumn(updateError)) { setMemoryControls(sessionId, { command: action, commandAt }); return NextResponse.json({ ok: true }); }
-  if (updateError) return NextResponse.json({ error: 'Could not send the command.' }, { status: 500 });
+  const saveError = await saveControls(supabase, sessionId, { command: action, commandAt: new Date().toISOString() });
+  if (saveError) return NextResponse.json({ error: 'Could not send the command.' }, { status: 500 });
   return NextResponse.json({ ok: true });
 }
