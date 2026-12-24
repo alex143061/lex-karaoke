@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createHash } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
+import { buildJoinUrl } from '../../../../lib/join-url';
 
 const supabaseUrl = process.env.SUPABASE_URL;
 const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -62,7 +63,7 @@ export async function POST(request: Request) {
     guestName: row.guest_name,
     state: row.state,
   }));
-  const joinUrl = `${new URL(request.url).origin}/join/${data.id}`;
+  const joinUrl = buildJoinUrl(request.url, data.id);
   return NextResponse.json({
     sessionId: data.id,
     playbackState: data.playback_state,

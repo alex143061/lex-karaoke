@@ -44,10 +44,13 @@ export async function POST(request: Request) {
     host = data?.host_token_hash === createHash('sha256').update(token).digest('hex');
   }
 
-  let query = supabase.from('queue_items').delete().eq('id', itemId).eq('session_id', sessionId).in('state', ['queued', 'playing']);
-  if (!host && guestId) {
-    query = query.eq('guest_id', guestId);
+  if (!itemId || (!host && (typeof guestId !== 'string' || !guestId))) {
+    return NextResponse.json({ error: 'Only the requester or host can remove this song.' }, { status: 403 });
   }
+
+  // Hosts may remove anything (including the song on stage); guests only their own queued songs.
+  let query = supabase.from('queue_items').delete().eq('id', itemId).eq('session_id', sessionId);
+  query = host ? query.in('state', ['queued', 'playing']) : query.eq('state', 'queued').eq('guest_id', guestId);
   const { data, error } = await query.select('id');
   if (error) {
     return NextResponse.json({ error: 'Could not remove the request.' }, { status: 500 });

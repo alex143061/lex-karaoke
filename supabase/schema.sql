@@ -118,3 +118,12 @@ revoke all on function public.add_queue_song(text,text,text,text,text,text,text,
 revoke all on function public.advance_queue(text) from public, anon, authenticated;
 grant execute on function public.add_queue_song(text,text,text,text,text,text,text,integer,integer) to service_role;
 grant execute on function public.advance_queue(text) to service_role;
+
+-- Phone playback controls (also in supabase/migrations/002_phone_controls.sql for existing databases).
+alter table public.karaoke_sessions
+  add column if not exists remote_command text
+    check (remote_command in ('play', 'pause', 'stop'));
+alter table public.karaoke_sessions
+  add column if not exists remote_command_at timestamptz;
+alter table public.karaoke_sessions
+  add column if not exists guest_controls boolean not null default true;

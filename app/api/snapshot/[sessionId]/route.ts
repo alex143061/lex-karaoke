@@ -1,14 +1,9 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { loadOpenSession } from '../../../../lib/phone-controls';
 
 const supabaseUrl = process.env.SUPABASE_URL;
 const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-
-function requireSupabase() {
-  if (!supabaseUrl || !serviceRoleKey) {
-    throw new Error('Configure SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in Vercel environment variables.');
-  }
-}
 
 const supabase = createClient(
   supabaseUrl || 'http://127.0.0.1:54321',
@@ -17,10 +12,12 @@ const supabase = createClient(
 );
 
 export async function GET(request: Request, { params }: { params: Promise<{ sessionId: string }> }) {
-  requireSupabase();
+  if (!supabaseUrl || !serviceRoleKey) {
+    return NextResponse.json({ error: 'Configure SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.' }, { status: 500 });
+  }
   const { sessionId } = await params;
   const [sessionResult, queueResult] = await Promise.all([
-    supabase.from('karaoke_sessions').select('playback_state').eq('id', sessionId).is('closed_at', null).maybeSingle(),
+    loadOpenSession(supabase, sessionId),
     supabase.from('queue_items').select('id,video_id,title,channel,thumbnail,guest_id,guest_name,state')
       .eq('session_id', sessionId).in('state', ['playing', 'queued'])
       .order('created_at', { ascending: true }).order('id', { ascending: true }),
@@ -31,10 +28,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ sess
   if (queueResult.error) {
     return NextResponse.json({ error: 'Queue lookup failed.' }, { status: 500 });
   }
-  if (!sessionResult.data) {
+  if (!sessionResult.session) {
     return NextResponse.json({ error: 'Session not found.' }, { status: 404 });
   }
-  const rows = (queueResult.data || []).map((row: any) => ({
+  const rows = (queueResult.data || []).map((row) => ({
     id: row.id,
     videoId: row.video_id,
     title: row.title,
@@ -46,8 +43,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ sess
   }));
   return NextResponse.json({
     sessionId,
-    playbackState: sessionResult.data.playback_state,
-    current: rows.find((item: any) => item.state === 'playing') ?? null,
-    queue: rows.filter((item: any) => item.state === 'queued'),
+    playbackState: sessionResult.session.playbackState,
+    controls: sessionResult.session.controls,
+    current: rows.find((item) => item.state === 'playing') ?? null,
+    queue: rows.filter((item) => item.state === 'queued'),
   });
 }
