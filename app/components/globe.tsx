@@ -12,8 +12,8 @@ import { landDots } from '../../lib/land-dots';
  */
 
 const COUNT = landDots.length / 2;
-const COLORS = ['#ffc233', '#ff7a45', '#ff5c86', '#ffeede'];
-const [AMBER, FLAME, ROSE, CREAM] = [0, 1, 2, 3];
+const COLORS = ['#8fe0c4', '#8cc8f0', '#c0b2f5', '#eef6f3'];
+const [MINT, SKY, LILAC, PALE] = [0, 1, 2, 3];
 const RAD = Math.PI / 180;
 
 type Shape = { xyz: Float32Array; color: Uint8Array; flat: boolean };
@@ -39,7 +39,7 @@ function toShape(dots: Dot[], flat: boolean): Shape {
 function globeShape() {
   return toShape(Array.from({ length: COUNT }, (_, i): Dot => {
     const lat = landDots[i * 2] / 10;
-    return [...onSphere(lat, landDots[i * 2 + 1] / 10), lat > 38 ? AMBER : lat > 4 ? FLAME : ROSE];
+    return [...onSphere(lat, landDots[i * 2 + 1] / 10), lat > 38 ? MINT : lat > 4 ? SKY : LILAC];
   }), false);
 }
 
@@ -50,7 +50,7 @@ function qrShape() {
   for (let row = 0; row < size; row++) for (let col = 0; col < size; col++) {
     if (!data[row * size + col]) continue;
     const finder = (row < 7 && col < 7) || (row < 7 && col >= size - 7) || (row >= size - 7 && col < 7);
-    for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) dots.push([(col + (b + 0.5) / 3) * cell - 0.75, 0.75 - (row + (a + 0.5) / 3) * cell, 0, finder ? AMBER : CREAM]);
+    for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) dots.push([(col + (b + 0.5) / 3) * cell - 0.75, 0.75 - (row + (a + 0.5) / 3) * cell, 0, finder ? MINT : PALE]);
   }
   return toShape(dots, true);
 }
@@ -64,9 +64,9 @@ function lineupShape() {
   [0.95, 0.7, 0.85, 0.6, 0.78].forEach((length, row) => {
     const top = 0.84 - row * 0.36;
     const yours = row === 1;
-    fill(-0.9, -0.5, top, top - 0.24, yours ? ROSE : FLAME); // thumbnail
-    fill(-0.38, -0.38 + 1.28 * length, top - 0.02, top - 0.1, yours ? ROSE : CREAM); // title
-    fill(-0.38, -0.38 + 0.6 * length, top - 0.17, top - 0.22, yours ? ROSE : AMBER); // singer
+    fill(-0.9, -0.5, top, top - 0.24, yours ? LILAC : SKY); // thumbnail
+    fill(-0.38, -0.38 + 1.28 * length, top - 0.02, top - 0.1, yours ? LILAC : PALE); // title
+    fill(-0.38, -0.38 + 0.6 * length, top - 0.17, top - 0.22, yours ? LILAC : MINT); // singer
   });
   return toShape(dots, true);
 }
@@ -79,9 +79,9 @@ function micShape() {
     for (let i = 0; i < count; i++) { const a = ((i + turn) / count) * Math.PI * 2; push(Math.cos(a) * radius, y, Math.sin(a) * radius, color); }
   };
   // Grille, collar, tapered handle.
-  for (let k = 1; k < 24; k++) { const a = (k / 25) * Math.PI; ring(0.56 + 0.42 * Math.cos(a), 0.42 * Math.sin(a), Math.round(66 * Math.sin(a)) + 3, k < 9 ? AMBER : k < 17 ? FLAME : ROSE, (k % 2) / 2); }
-  for (let k = 0; k < 3; k++) ring(0.17 - k * 0.032, 0.31, 64, AMBER);
-  for (let k = 0; k < 30; k++) ring(0.05 - k * 0.037, 0.25 - k * 0.0034, 32, CREAM, (k % 2) / 2);
+  for (let k = 1; k < 24; k++) { const a = (k / 25) * Math.PI; ring(0.56 + 0.42 * Math.cos(a), 0.42 * Math.sin(a), Math.round(66 * Math.sin(a)) + 3, k < 9 ? MINT : k < 17 ? SKY : LILAC, (k % 2) / 2); }
+  for (let k = 0; k < 3; k++) ring(0.17 - k * 0.032, 0.31, 64, MINT);
+  for (let k = 0; k < 30; k++) ring(0.05 - k * 0.037, 0.25 - k * 0.0034, 32, PALE, (k % 2) / 2);
   return toShape(dots, false);
 }
 
@@ -189,14 +189,14 @@ export default function Globe({ story = false }: { story?: boolean }) {
       const isGlobe = (n: number) => n === 0 || n === 4;
       const globeness = ((isGlobe(from) ? 1 - mix : 0) + (isGlobe(to) ? mix : 0)) * intro;
 
-      // The planet itself: a dark body with a warm, lit edge.
+      // The planet itself: a dark body with a soft, lit edge.
       if (globeness > 0.02) {
         ctx.globalAlpha = clamp(globeness * globeness);
         const halo = ctx.createRadialGradient(cx, cy, r * 0.94, cx, cy, r * 1.32);
-        halo.addColorStop(0, 'rgba(255,110,60,.34)'); halo.addColorStop(0.3, 'rgba(255,80,70,.12)'); halo.addColorStop(1, 'rgba(255,80,70,0)');
+        halo.addColorStop(0, 'rgba(130,205,235,.34)'); halo.addColorStop(0.3, 'rgba(120,190,230,.12)'); halo.addColorStop(1, 'rgba(120,190,230,0)');
         ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(cx, cy, r * 1.32, 0, 7); ctx.fill();
         const body = ctx.createRadialGradient(cx - r * 0.35, cy - r * 0.45, r * 0.1, cx, cy, r * 1.02);
-        body.addColorStop(0, '#4a1822'); body.addColorStop(0.6, '#230b12'); body.addColorStop(0.94, '#2f0e14'); body.addColorStop(1, '#a83a26');
+        body.addColorStop(0, '#27464f'); body.addColorStop(0.6, '#16272f'); body.addColorStop(0.94, '#1b333c'); body.addColorStop(1, '#5fa6bd');
         ctx.fillStyle = body; ctx.beginPath(); ctx.arc(cx, cy, r * 1.02, 0, 7); ctx.fill();
       }
 
@@ -240,7 +240,7 @@ export default function Globe({ story = false }: { story?: boolean }) {
             if (b[2] < 0 && b[0] * b[0] + b[1] * b[1] < 1) continue; // behind the planet
             const da = 1 / (1 - a[2] * 0.16), db = 1 / (1 - b[2] * 0.16);
             ctx.globalAlpha = strength * (1 - age / 0.6);
-            ctx.strokeStyle = COLORS[index % 2 ? CREAM : AMBER];
+            ctx.strokeStyle = COLORS[index % 2 ? PALE : MINT];
             ctx.lineWidth = clamp(r * 0.007, 1.2, 3);
             ctx.beginPath(); ctx.moveTo(cx + a[0] * r * da, cy - a[1] * r * da); ctx.lineTo(cx + b[0] * r * db, cy - b[1] * r * db); ctx.stroke();
           }
