@@ -1,5 +1,10 @@
 import type { Metadata, Viewport } from 'next';
+import { Anybody, Onest } from 'next/font/google';
 import './globals.css';
+
+// Anybody's width axis gives tall, tight poster lettering that can stretch open on hover.
+const display = Anybody({ subsets: ['latin'], axes: ['wdth'], variable: '--font-display' });
+const body = Onest({ subsets: ['latin'], variable: '--font-body' });
 
 export const metadata: Metadata = {
   title: 'lex-karaoke | Local Karaoke',
@@ -16,9 +21,9 @@ export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   viewportFit: 'cover',
-  themeColor: '#0d1515',
+  themeColor: '#12060a',
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <html lang="en"><body>{children}</body></html>;
+  return <html lang="en" className={`${display.variable} ${body.variable}`}><body>{children}</body></html>;
 }

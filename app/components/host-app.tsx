@@ -1,9 +1,10 @@
 'use client';
 
 import QRCode from 'qrcode';
-import { Check, ChevronDown, Copy, Disc3, ListMusic, LoaderCircle, Maximize2, Mic2, Pause, Play, QrCode, SkipForward, Smartphone, Trash2, X } from 'lucide-react';
+import { Check, ChevronDown, Copy, ListMusic, LoaderCircle, Maximize2, Mic2, Pause, Play, QrCode, SkipForward, Smartphone, Trash2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { apiCall, BrandMark, decodeEntities, PlayingBars, QueueItem, SearchPanel, Song, Thumb, useSnapshot, useToast } from './shared';
+import { apiCall, BrandMark, decodeEntities, PlayingBars, QueueItem, SearchPanel, Song, Thumb, useFlip, useSnapshot, useToast } from './shared';
+import Welcome from './welcome';
 
 type Player = {
   loadVideoById: (id: string) => void; playVideo: () => void; pauseVideo: () => void; stopVideo: () => void; destroy: () => void;
@@ -295,6 +296,21 @@ export default function HostApp() {
     return () => window.removeEventListener('keydown', onKey);
   }, [roomOpen]);
 
+  // The title of the song on stage fills with colour as it plays, like a karaoke lyric.
+  const queueListRef = useFlip<HTMLOListElement>();
+  const progressRef = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (playerState !== 'playing') return;
+    const update = () => {
+      const duration = playerRef.current?.getDuration?.() || 0;
+      const time = playerRef.current?.getCurrentTime?.() || 0;
+      progressRef.current?.style.setProperty('--wipe', `${duration ? Math.min(100, (time / duration) * 100).toFixed(2) : 0}%`);
+    };
+    update();
+    const id = setInterval(update, 500);
+    return () => clearInterval(id);
+  }, [current?.id, playerState]);
+
   // Show what's on stage in the browser tab.
   useEffect(() => {
     const base = 'lex-karaoke | Local Karaoke';
@@ -382,7 +398,7 @@ export default function HostApp() {
       <span>Open the host screen in Chrome or Edge instead. {sessionId ? 'Your room and queue come with you, and phones stay connected.' : ''}</span>
     </div>
     <div className="browser-banner-actions">
-      <a className="button button-lime" href={resumeUrl()} target="_blank" rel="noreferrer" onClick={(e) => { e.currentTarget.href = resumeUrl(); }}>Open in your browser</a>
+      <a className="button button-primary" href={resumeUrl()} target="_blank" rel="noreferrer" onClick={(e) => { e.currentTarget.href = resumeUrl(); }}>Open in your browser</a>
       <button className="button button-outline" onClick={copyResumeLink}><Copy size={15} /> Copy link</button>
     </div>
   </div>;
@@ -390,7 +406,7 @@ export default function HostApp() {
   const header = <header className="host-header">
     <a className="brand" href="/"><BrandMark /><span>lex-karaoke</span></a>
     <div className="header-meta">
-      {snapshot && <span className="session-chip"><span className="live-pip" /> ROOM {snapshot.sessionId.slice(0, 6).toUpperCase()}</span>}
+      {snapshot && <span className="session-chip"><span className="live-pip" /> Room {snapshot.sessionId.slice(0, 6).toUpperCase()}</span>}
       <span className={`connection ${serviceReady && online ? 'is-online' : ''}`}><span />{serviceReady === null ? 'Checking…' : !serviceReady ? 'Server not configured' : online ? 'Connected' : 'Reconnecting…'}</span>
     </div>
   </header>;
@@ -398,29 +414,18 @@ export default function HostApp() {
   if (!sessionId || !snapshot) return <main className="host-shell">
     {header}
     {browserBanner}
-    <section className="welcome-stage">
-      <div className="welcome-copy">
-        <div className="eyebrow"><Disc3 size={14} /> YOUR LIVING ROOM, ON STAGE</div>
-        <h1>Make a night<br />of <em>every</em> song.</h1>
-        <p>Start a room, put this screen on the TV, and let everyone build the setlist from their phones.</p>
-        {sessionId && !snapshot ? <div className="pin-card"><div className="inline-state"><LoaderCircle size={17} className="spin" /> Opening your room…</div></div> :
-          <form className="pin-card" onSubmit={createRoom}>
-            <div className="pin-title"><span className="pin-eyebrow">HOST PIN</span><span className="pin-label">Enter the PIN to start</span></div>
-            <div className="pin-fields">
-              <input type="password" inputMode="numeric" placeholder="••••" value={hostPin} onChange={(e) => setHostPin(e.target.value)} autoComplete="off" aria-label="Host PIN" />
-              <button className="button button-lime" disabled={!serviceReady || !hostPin || starting}>{starting ? <LoaderCircle size={17} className="spin" /> : <Mic2 size={17} />} Start session</button>
-            </div>
-            {pinError && <p className="notice" role="alert">{pinError}</p>}
-            {serviceReady === false && <p className="notice" role="status">The server isn’t configured yet. Set the Supabase keys in <code>.env</code> and restart.</p>}
-          </form>}
-        <ol className="how-it-works">
-          <li><span>1</span>Start a session</li>
-          <li><span>2</span>Guests scan the QR</li>
-          <li><span>3</span>Everyone queues songs</li>
-        </ol>
-      </div>
-      <div className="welcome-art" aria-hidden="true"><div className="art-ring ring-one" /><div className="art-ring ring-two" /><div className="mic-graphic"><Mic2 size={74} strokeWidth={1.15} /></div><span className="art-note note-one">♪</span><span className="art-note note-two">♫</span></div>
-    </section>
+    <Welcome>
+      {sessionId && !snapshot ? <div className="pin-card"><div className="inline-state"><LoaderCircle size={17} className="spin" /> Opening your room…</div></div> :
+        <form className="pin-card" onSubmit={createRoom}>
+          <label className="pin-label" htmlFor="host-pin">Enter the host PIN to start</label>
+          <div className="pin-fields">
+            <input id="host-pin" type="password" inputMode="numeric" placeholder="••••" value={hostPin} onChange={(e) => setHostPin(e.target.value)} autoComplete="off" />
+            <button className="button button-primary" disabled={!serviceReady || !hostPin || starting}>{starting ? <LoaderCircle size={17} className="spin" /> : <Mic2 size={17} />} Start session</button>
+          </div>
+          {pinError && <p className="notice" role="alert">{pinError}</p>}
+          {serviceReady === false && <p className="notice" role="status">The server isn’t configured yet. Set the Supabase keys in <code>.env</code> and restart.</p>}
+        </form>}
+    </Welcome>
     {toast.message && <div className="toast" role="status">{toast.message}<button onClick={toast.clear} aria-label="Dismiss"><X size={15} /></button></div>}
   </main>;
 
@@ -430,7 +435,7 @@ export default function HostApp() {
     {header}
     {browserBanner}
     <div className="dashboard-title">
-      <div><div className="eyebrow">THE HOST BOOTH</div><h1>Tonight’s set</h1></div>
+      <div><h1>Tonight’s set</h1></div>
       <div className="dashboard-actions">
         <button className="button button-outline" onClick={() => setQrOpen(true)}><QrCode size={16} /> Show QR</button>
         <button className="button button-outline button-danger" onClick={closeSession}><X size={16} /> End session</button>
@@ -443,13 +448,13 @@ export default function HostApp() {
           <div ref={playerNodeRef} className="youtube-player" />
           {current && isPlaying && !playerError && <div className="stage-overlay">
             <div className="singer-tag"><Mic2 size={14} /> {current.guestName}</div>
-            {upNext && <div className="next-tag"><span>UP NEXT</span><strong>{decodeEntities(upNext.title)}</strong><em>{upNext.guestName}</em></div>}
+            {upNext && <div className="next-tag"><span>Up next</span><strong>{decodeEntities(upNext.title)}</strong><em>{upNext.guestName}</em></div>}
           </div>}
           {current && playerError && <div className="player-error" role="alert">
             <strong>Can’t play “{playerError.title}”</strong>
             <p>{playerError.text}. <span>(YouTube error {playerError.code})</span></p>
             <div className="player-error-actions">
-              <button className="button button-lime" onClick={play}><Play size={16} fill="currentColor" /> Try again</button>
+              <button className="button button-primary" onClick={play}><Play size={16} fill="currentColor" /> Try again</button>
               <button className="button button-outline" onClick={() => skip()}><SkipForward size={16} /> Skip song</button>
             </div>
             {playerError.code === 153 && <small>Try another browser (Chrome or Edge) or turn off privacy or ad-blocking extensions for this site.</small>}
@@ -462,16 +467,15 @@ export default function HostApp() {
           </div>}
           {!current && <div className="player-placeholder">
             {qrData && <img className="placeholder-qr" src={qrData} alt="QR code to join" />}
-            <span>THE STAGE IS YOURS</span>
             <strong>{queue.length ? `${queue.length} song${queue.length > 1 ? 's' : ''} ready` : 'Scan to add the first song'}</strong>
-            {queue.length ? <button className="button button-lime" onClick={play}><Play size={16} fill="currentColor" /> Start the set</button> : <p>Point a phone camera at the code to join.</p>}
+            {queue.length ? <button className="button button-primary" onClick={play}><Play size={16} fill="currentColor" /> Start the set</button> : <p>Point a phone camera at the code to join.</p>}
           </div>}
         </div>
 
         <div className="current-track">
-          <div className="track-status"><span className={isPlaying ? 'playing-dot' : 'paused-dot'} />{!current ? 'IDLE' : playerState === 'buffering' ? 'LOADING' : isPlaying ? 'NOW PLAYING' : 'PAUSED'}</div>
+          <div className="track-status"><span className={isPlaying ? 'playing-dot' : 'paused-dot'} />{!current ? 'Idle' : playerState === 'buffering' ? 'Loading' : isPlaying ? 'Now playing' : 'Paused'}</div>
           <div className="track-info">
-            <strong>{current ? decodeEntities(current.title) : 'Nothing on stage'}</strong>
+            <strong>{current ? <span key={current.id} ref={progressRef} className="lyric lyric-progress">{decodeEntities(current.title)}</span> : 'Nothing on stage'}</strong>
             <span>{current ? `${current.guestName}’s pick` : queue.length ? `Next: ${decodeEntities(queue[0].title)}` : 'Waiting for requests'}</span>
           </div>
           <div className="player-controls">
@@ -500,7 +504,7 @@ export default function HostApp() {
         </div>
 
         <section className="search-section host-search">
-          <div className="section-heading"><div><span className="eyebrow">ADD A SONG</span><h2>Search YouTube</h2></div><span className="search-count">{queue.length} in line</span></div>
+          <div className="section-heading"><div><h2>Search YouTube</h2></div><span className="search-count">{queue.length} in line</span></div>
           <SearchPanel sessionId={sessionId} queuedIds={queuedIds} onAdd={addSong} />
         </section>
       </section>
@@ -508,9 +512,8 @@ export default function HostApp() {
       <aside className="right-column">
         <section className="invite-panel">
           <div className="invite-copy">
-            <div className="eyebrow"><Smartphone size={13} /> JOIN FROM YOUR PHONE</div>
             <strong>Pass the mic.</strong>
-            <span>Scan with your camera. Same Wi-Fi as this screen.</span>
+            <span>Scan with your camera. Same Wi‑Fi as this screen.</span>
             <button className="join-address" onClick={copyLink} title="Copy join link">{copied ? <Check size={12} /> : <Copy size={12} />}<span>{joinUrl.replace(/^https?:\/\//, '')}</span></button>
           </div>
           <button className="qr-button" onClick={() => setQrOpen(true)} aria-label="Enlarge QR code">
@@ -520,17 +523,17 @@ export default function HostApp() {
 
         <section className="queue-panel">
           <div className="queue-heading">
-            <div><div className="eyebrow"><ListMusic size={13} /> THE SETLIST</div><h2>Up next <span>{queue.length}</span></h2></div>
+            <div><h2>Up next <span>{queue.length}</span></h2></div>
             <button className="icon-button clear-button" title="Clear queued songs" aria-label="Clear queued songs" onClick={clearQueue} disabled={!queue.length}><Trash2 size={16} /></button>
           </div>
           {current && <div className="now-playing-row">
             <Thumb src={current.thumbnail} />
-            <div><span>ON STAGE</span><strong>{decodeEntities(current.title)}</strong><small>{current.guestName}’s pick</small></div>
+            <div><span>On stage</span><strong>{decodeEntities(current.title)}</strong><small>{current.guestName}’s pick</small></div>
             <PlayingBars paused={!isPlaying} />
             <button className="remove-button" onClick={() => removeItem(current, true)} title="Remove current song" aria-label="Remove current song"><X size={16} /></button>
           </div>}
-          {queue.length ? <ol className="host-queue-list">{queue.map((item, index) => <li key={item.id} className={`queue-row ${index === 0 ? 'is-next' : ''}`}>
-            <span className="queue-position">{index === 0 ? 'NEXT' : String(index + 1).padStart(2, '0')}</span>
+          {queue.length ? <ol className="host-queue-list" ref={queueListRef}>{queue.map((item, index) => <li key={item.id} data-flip={item.id} className={`queue-row ${index === 0 ? 'is-next' : ''}`}>
+            <span className="queue-position">{index === 0 ? 'Next' : index + 1}</span>
             <Thumb src={item.thumbnail} />
             <div className="queue-copy"><strong>{decodeEntities(item.title)}</strong><span>{item.guestName}</span></div>
             <button className="remove-button" onClick={() => removeItem(item)} aria-label={`Remove ${item.title}`} title="Remove from queue"><X size={16} /></button>
@@ -552,8 +555,7 @@ export default function HostApp() {
     {qrOpen && <div className="qr-modal" role="dialog" aria-label="Join QR code" onClick={() => setQrOpen(false)}>
       <div className="qr-modal-card" onClick={(e) => e.stopPropagation()}>
         <button className="qr-modal-close" onClick={() => setQrOpen(false)} aria-label="Close"><X size={20} /></button>
-        <div className="eyebrow"><Smartphone size={14} /> SCAN TO JOIN</div>
-        <h2>Grab your phone</h2>
+        <h2>Scan to join</h2>
         {qrData && <img src={qrData} alt="QR code to join this karaoke session" />}
         <code>{joinUrl.replace(/^https?:\/\//, '')}</code>
       </div>

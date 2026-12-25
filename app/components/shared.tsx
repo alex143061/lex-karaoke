@@ -1,7 +1,7 @@
 'use client';
 
 import { Check, Disc3, LoaderCircle, Plus, Search, X } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 export type Song = { videoId: string; title: string; channel: string; thumbnail: string };
 /** `mine` is true when the song was requested by the phone asking for the snapshot. */
@@ -27,11 +27,35 @@ export function BrandMark() {
 }
 
 export function Thumb({ src, className = '' }: { src?: string; className?: string }) {
-  return src ? <img className={`thumb ${className}`} src={src} alt="" loading="lazy" /> : <div className={`thumb thumb-fallback ${className}`}><Disc3 size={18} /></div>;
+  return src ? <span className={`thumb ${className}`}><img src={src} alt="" loading="lazy" /></span> : <div className={`thumb thumb-fallback ${className}`}><Disc3 size={18} /></div>;
 }
 
 export function PlayingBars({ paused = false }: { paused?: boolean }) {
   return <div className={`playing-bars ${paused ? 'is-paused' : ''}`} aria-hidden="true"><i /><i /><i /><i /></div>;
+}
+
+/**
+ * Slides list rows to their new place when the order changes (a song ends, or one is removed).
+ * Put the returned ref on the list and `data-flip={id}` on each row.
+ */
+export function useFlip<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  const tops = useRef(new Map<string, number>());
+  useLayoutEffect(() => {
+    const next = new Map<string, number>();
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    ref.current?.querySelectorAll<HTMLElement>('[data-flip]').forEach((row) => {
+      const id = row.dataset.flip!;
+      const top = row.offsetTop - ref.current!.offsetTop;
+      const before = tops.current.get(id);
+      next.set(id, top);
+      if (!still && before !== undefined && before !== top) {
+        row.animate([{ transform: `translateY(${before - top}px)` }, { transform: 'none' }], { duration: 480, easing: 'cubic-bezier(.2,.8,.2,1)' });
+      }
+    });
+    tops.current = next;
+  });
+  return ref;
 }
 
 /** Short-lived toast message that clears itself. */
@@ -138,17 +162,17 @@ export function SearchPanel({ sessionId, queuedIds, onAdd, autoFocus = false }: 
         <input ref={inputRef} type="search" enterKeyHint="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Song title or artist" aria-label="Search song title or artist" maxLength={100} autoComplete="off" />
         {query && <button type="button" className="search-clear" onClick={clearSearch} aria-label="Clear search"><X size={16} /></button>}
       </label>
-      <button className="button button-lime search-go" type="submit" disabled={loading || query.trim().length < 2}>{loading ? <LoaderCircle size={17} className="spin" /> : 'Search'}</button>
+      <button className="button button-primary search-go" type="submit" disabled={loading || query.trim().length < 2}>{loading ? <LoaderCircle size={17} className="spin" /> : 'Search'}</button>
     </form>
     {loading && <div className="result-list">{[0, 1, 2].map((i) => <div className="result-row skeleton" key={i}><div className="thumb" /><div className="result-copy"><span /><span /></div></div>)}</div>}
     {error && <div className="inline-error">{error}</div>}
     {cached && results.length > 0 && <div className="cache-label">Saved results</div>}
     {!loading && searched && searched === query.trim() && results.length === 0 && !error && <div className="inline-state">No matches. Try just the song title.</div>}
     {!loading && !searched && !results.length && <p className="search-hint">We add “karaoke” to your search automatically, so you get versions with lyrics.</p>}
-    <div className="result-list">{results.map((song) => {
+    <div className="result-list">{results.map((song, index) => {
       const inQueue = queuedIds.has(song.videoId);
       const busy = busyId === song.videoId;
-      return <article className="result-row" key={song.videoId}>
+      return <article className="result-row" key={song.videoId} style={{ '--i': Math.min(index, 8) } as React.CSSProperties}>
         <Thumb src={song.thumbnail} />
         <div className="result-copy"><strong>{decodeEntities(song.title)}</strong><span>{decodeEntities(song.channel)}</span></div>
         <button className={`add-button ${inQueue ? 'is-added' : ''}`} onClick={() => add(song)} disabled={busy || inQueue} aria-label={inQueue ? 'Already in queue' : `Add ${song.title}`}>

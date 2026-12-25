@@ -2,7 +2,8 @@
 
 import { Clock3, Disc3, ListMusic, Lock, LogOut, Mic2, Pause, Play, Search, SkipForward, Sparkles, Square, User, Users, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { apiCall, BrandMark, decodeEntities, PlayingBars, QueueItem, SearchPanel, Song, Thumb, useSnapshot, useToast } from './shared';
+import { apiCall, BrandMark, decodeEntities, PlayingBars, QueueItem, SearchPanel, Song, Thumb, useFlip, useSnapshot, useToast } from './shared';
+import Globe from './globe';
 
 type Tab = 'search' | 'queue' | 'mine';
 type Stage = 'loading' | 'join' | 'joined' | 'ended';
@@ -32,6 +33,7 @@ export default function GuestApp({ sessionId }: { sessionId: string }) {
   const upNext = queue[0] ?? null;
   const mine = useMemo(() => queue.map((item, index) => ({ item, position: index + 1 })).filter(({ item }) => item.mine), [queue]);
   const queuedIds = useMemo(() => new Set([...(current ? [current.videoId] : []), ...queue.map((q) => q.videoId)]), [current, queue]);
+  const lineupRef = useFlip<HTMLOListElement>();
   const onStage = Boolean(current?.mine);
   const nextMine = mine[0];
   const status: 'stage' | 'next' | 'waiting' | 'none' = onStage ? 'stage' : nextMine?.position === 1 ? 'next' : nextMine ? 'waiting' : 'none';
@@ -117,8 +119,8 @@ export default function GuestApp({ sessionId }: { sessionId: string }) {
 
   if (stage === 'join') return <main className="guest-shell">{header}
     <section className="join-panel">
-      <div className="eyebrow"><Sparkles size={14} /> YOU’RE INVITED</div>
-      <h1>Find your voice.</h1>
+      <div className="join-globe"><Globe /></div>
+      <h1><span className="lyric lyric-intro">Find your voice.</span></h1>
       <p>Pick a stage name, then add songs to the room’s shared lineup.</p>
       {snapshot && <div className="join-room-peek">
         {current ? <><PlayingBars paused={snapshot.playbackState !== 'playing'} /><span>Now playing <strong>{decodeEntities(current.title)}</strong></span></> : <><Disc3 size={16} /><span>The stage is open, so be the first to sing.</span></>}
@@ -127,7 +129,7 @@ export default function GuestApp({ sessionId }: { sessionId: string }) {
       <form onSubmit={join} className="join-form">
         <label htmlFor="nickname">Your name</label>
         <input id="nickname" maxLength={24} placeholder="e.g. Jules" value={nickname} onChange={(e) => setNickname(e.target.value)} autoComplete="nickname" enterKeyHint="go" autoFocus />
-        <button className="button button-lime button-wide button-big" disabled={joining || !nickname.trim()}>{joining ? <Disc3 size={18} className="spin" /> : <Mic2 size={18} />} Join the room</button>
+        <button className="button button-primary button-wide button-big" disabled={joining || !nickname.trim()}>{joining ? <Disc3 size={18} className="spin" /> : <Mic2 size={18} />} Join the room</button>
       </form>
       {joinError && <p className="notice" role="alert">{joinError}</p>}
     </section>
@@ -147,7 +149,7 @@ export default function GuestApp({ sessionId }: { sessionId: string }) {
     <section className="now-card">
       <div className="now-card-bg" style={current?.thumbnail ? { backgroundImage: `url(${current.thumbnail})` } : undefined} />
       <div className="now-card-inner">
-        <div className="eyebrow">{isPlaying ? <><PlayingBars /> NOW PLAYING</> : current ? <>PAUSED</> : <>ON STAGE</>}</div>
+        <div className="eyebrow">{isPlaying ? <><PlayingBars /> Now playing</> : current ? <>Paused</> : <>On stage</>}</div>
         {current ? <div className="now-main">
           <Thumb src={current.thumbnail} className="now-thumb" />
           <div className="now-copy"><strong>{decodeEntities(current.title)}</strong><span><Mic2 size={12} /> {current.mine ? 'You' : current.guestName}</span></div>
@@ -167,33 +169,33 @@ export default function GuestApp({ sessionId }: { sessionId: string }) {
         {controlsLocked && <p className="remote-locked"><Lock size={12} /> The host has locked playback controls.</p>}
 
         <div className="next-strip">
-          <span className="next-label">UP NEXT</span>
+          <span className="next-label">Up next</span>
           {upNext ? <><Thumb src={upNext.thumbnail} className="next-thumb" /><div className="next-copy"><strong>{decodeEntities(upNext.title)}</strong><span>{upNext.mine ? 'You' : upNext.guestName}</span></div></> : <span className="next-empty">Open slot. Grab it!</span>}
         </div>
       </div>
     </section>
 
-    <div className="guest-tab-body">
+    <div className="guest-tab-body" key={tab}>
       {tab === 'search' && <section className="guest-section">
-        <div className="section-heading"><div><span className="eyebrow">PICK A SONG</span><h2>Search</h2></div><span className="search-count">{queue.length} in line</span></div>
+        <div className="section-heading"><div><h2>Search</h2></div><span className="search-count">{queue.length} in line</span></div>
         <SearchPanel sessionId={sessionId} queuedIds={queuedIds} onAdd={addSong} />
       </section>}
 
       {tab === 'queue' && <section className="guest-section">
-        <div className="section-heading"><div><span className="eyebrow">THE LINEUP</span><h2>Coming up</h2></div><span className="search-count">{queue.length} songs</span></div>
-        {queue.length ? <ol className="lineup">{queue.map((item, index) => <LineupRow key={item.id} item={item} position={index + 1} own={Boolean(item.mine)} onRemove={() => removeSong(item)} />)}</ol>
+        <div className="section-heading"><div><h2>Coming up</h2></div><span className="search-count">{queue.length} songs</span></div>
+        {queue.length ? <ol className="lineup" ref={lineupRef}>{queue.map((item, index) => <LineupRow key={item.id} item={item} position={index + 1} own={Boolean(item.mine)} onRemove={() => removeSong(item)} />)}</ol>
           : <EmptyState icon={<ListMusic size={22} />} title="The lineup is empty" text="Be the first. Add a song from Search." action={() => setTab('search')} />}
       </section>}
 
       {tab === 'mine' && <section className="guest-section">
-        <div className="section-heading"><div><span className="eyebrow">SINGING AS {nickname.toUpperCase()}</span><h2>My songs</h2></div><button className="button button-outline button-small" onClick={leave}><LogOut size={14} /> Leave</button></div>
+        <div className="section-heading"><div><h2>My songs</h2><span className="search-count">Singing as {nickname}</span></div><button className="button button-outline button-small" onClick={leave}><LogOut size={14} /> Leave</button></div>
         {onStage && current && <div className="mine-stage"><PlayingBars /><span>On stage now: <strong>{decodeEntities(current.title)}</strong></span></div>}
-        {mine.length ? <ol className="lineup">{mine.map(({ item, position }) => <LineupRow key={item.id} item={item} position={position} own onRemove={() => removeSong(item)} eta />)}</ol>
+        {mine.length ? <ol className="lineup" ref={lineupRef}>{mine.map(({ item, position }) => <LineupRow key={item.id} item={item} position={position} own onRemove={() => removeSong(item)} eta />)}</ol>
           : !onStage && <EmptyState icon={<Mic2 size={22} />} title="No songs yet" text="Your picks show up here with your place in line." action={() => setTab('search')} />}
       </section>}
     </div>
 
-    <nav className="tabbar" aria-label="Sections">
+    <nav className="tabbar" aria-label="Sections" style={{ '--tab': ['search', 'queue', 'mine'].indexOf(tab) } as React.CSSProperties}>
       <TabButton active={tab === 'search'} onClick={() => setTab('search')} icon={<Search size={20} />} label="Search" />
       <TabButton active={tab === 'queue'} onClick={() => setTab('queue')} icon={<ListMusic size={20} />} label="Lineup" badge={queue.length} />
       <TabButton active={tab === 'mine'} onClick={() => setTab('mine')} icon={<Users size={20} />} label="My songs" badge={mine.length} highlight={status === 'next' || status === 'stage'} />
@@ -211,8 +213,8 @@ function TabButton({ active, onClick, icon, label, badge, highlight }: { active:
 }
 
 function LineupRow({ item, position, own, onRemove, eta = false }: { item: QueueItem; position: number; own: boolean; onRemove: () => void; eta?: boolean }) {
-  return <li className={`lineup-row ${own ? 'is-own' : ''} ${position === 1 ? 'is-next' : ''}`}>
-    <span className="lineup-pos">{position === 1 ? 'NEXT' : `#${position}`}</span>
+  return <li data-flip={item.id} className={`lineup-row ${own ? 'is-own' : ''} ${position === 1 ? 'is-next' : ''}`}>
+    <span className="lineup-pos">{position === 1 ? 'Next' : `#${position}`}</span>
     <Thumb src={item.thumbnail} />
     <div className="lineup-copy">
       <strong>{decodeEntities(item.title)}</strong>
